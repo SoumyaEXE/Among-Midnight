@@ -4,6 +4,7 @@ import pygame as pg
 import sys
 from settings import *
 from pygame import mixer
+from midnight_hooks import hooks
 
 #player_colour = None
 
@@ -46,6 +47,7 @@ class Menu:
 
     # Menu select cursor position
     def game_intro(self):
+        hooks.get_token_balance()
         # If music is already not playing then Play main_menu_music in Main Menu
         if not self.music_playing:
             self.game.effect_sounds['main_menu_music'].play(-1)

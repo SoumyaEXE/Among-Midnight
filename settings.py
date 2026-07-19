@@ -569,3 +569,10 @@ white_player_imgs_up.append(pygame.image.load('Assets/Images/Player/White/White_
 white_player_imgs_up[0] = pygame.transform.smoothscale(white_player_imgs_up[0], (64, 86))
     
 white_player_imgs_dead = pygame.image.load('Assets/Images/Player/Dead/DeadWhite.png')
+
+# Midnight Night Coin (NIGHT) Token Constants
+NIGHT_COIN_NAME = "Night Coin"
+NIGHT_COIN_SYMBOL = "NIGHT"
+NIGHT_COIN_ENTRY_STAKE = 10
+NIGHT_COIN_WIN_REWARD = 50
+NIGHT_COLOR_COIN = (255, 215, 0)

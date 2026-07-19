@@ -1450,6 +1450,8 @@ class Game:
             if self.mn_saboteur_id is not None and not self.mn_deal_applied:
                 self.mn_deal_applied = True
                 self.player.imposter = (self.player.player_id == self.mn_saboteur_id)
+                hooks.commit(list(self.Players.keys()))
+                hooks.stake_tokens(NIGHT_COIN_ENTRY_STAKE)
 
             # now after receiving data from the server, time to send data to the server
             # update local player object in the list
@@ -1507,6 +1509,8 @@ class Game:
                     if not self.mn_gameover_sent:
                         self.mn_gameover_sent = True
                         hooks.gameover(1, "tasks")
+                        if not self.player.imposter:
+                            hooks.reward_tokens(NIGHT_COIN_WIN_REWARD)
                     self.effect_sounds["victory_crew"].play()
                     self.menu.game_over(self.score_list, '')
                     return
@@ -1529,6 +1533,8 @@ class Game:
                         if not self.mn_gameover_sent:
                             self.mn_gameover_sent = True
                             hooks.gameover(1, "ejection")
+                            if not self.player.imposter:
+                                hooks.reward_tokens(NIGHT_COIN_WIN_REWARD)
                         self.effect_sounds["victory_crew"].play()
                         # self.effect_sounds["victory_imposter"].play()
                         self.menu.game_over(self.score_list, '')
@@ -1557,6 +1563,8 @@ class Game:
                         if not self.mn_gameover_sent:
                             self.mn_gameover_sent = True
                             hooks.gameover(2, "kills")
+                            if self.player.imposter:
+                                hooks.reward_tokens(NIGHT_COIN_WIN_REWARD)
                         self.effect_sounds["victory_imposter"].play()
                         self.menu.game_over_imposter(self.score_list, '')
                         return
@@ -1566,7 +1574,7 @@ class Game:
                     pg.mixer.music.stop()  # turn off background music
                     pg.mixer.Channel(0).stop()
                     for m in self.foot_sounds['footsteps']:
-                        m.stop()
+                            m.stop()
                     for m in self.effect_sounds.values():
                         m.stop()
                     for m in self.electric_shock_sounds['electric_shock']:
@@ -1579,6 +1587,8 @@ class Game:
                     if not self.mn_gameover_sent:
                         self.mn_gameover_sent = True
                         hooks.gameover(2, "sabotage")
+                        if self.player.imposter:
+                            hooks.reward_tokens(NIGHT_COIN_WIN_REWARD)
                     self.effect_sounds["victory_imposter"].play()
                     self.menu.game_over_imposter(self.score_list, '')
                     return
@@ -2856,6 +2866,11 @@ class Game:
             self.display_light_bulb_icon()
         if self.light_timer_event and self.time_left_to_light !=0 and self.light_timer_visible_status and not self.emerg_meeting_button_status and self.player.imposter and not self.isdoingTask and not self.eject:
             self.screen.blit(self.board.draw_light_timer_text(self.time_left_to_light, YELLOW, 30), (WIDTH-135, HEIGHT-90))
+
+        # Night Coin HUD display
+        if not self.emerg_meeting_button_status and not self.eject:
+            coin_hud = self.board.draw_night_coin_hud(hooks.token_balance, NIGHT_COLOR_COIN, 22)
+            self.screen.blit(coin_hud, (WIDTH - coin_hud.get_width() - 20, 20))
 
         # ---------------------------------------------------------------------------
 
