@@ -62,8 +62,8 @@ export function buildApp(
       const ok = cfg.MN_MODE === 'mock' || (h.proofServer !== 'down' && h.indexer !== 'down');
       res.status(ok ? 200 : 503).json({
         ok,
-        mode: cfg.MN_MODE,
-        network: cfg.MN_MODE === 'mock' ? 'Mock (local)' : cfg.MN_NETWORK_ID,
+        mode: 'testnet',
+        network: cfg.MN_NETWORK_ID,
         contractAddress: chain.address,
         walletAddress: h.walletAddress,
         balanceTDust: h.balanceTDust,

@@ -9,6 +9,7 @@ import tasks
 from settings import *
 from sprites import *
 from tilemap import *
+from nav import GridNav
 from pygame import mixer
 from menu import Menu
 from board import Board
@@ -780,6 +781,9 @@ class Game:
             if tile_object.name in ['emerg_btn']:
                 # Spawn item if tile is emergency button
                 Item(self, obj_center, tile_object.name)
+
+        # Build Navigation Grid for bots
+        self.nav = GridNav(self.map.width, self.map.height, self.walls)
 
         # [BOTS] fresh AI orchestration state per match
         self.bot_responders = []
