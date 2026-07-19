@@ -57,7 +57,7 @@ export class GameSession {
     private readonly queue: TxQueue,
     private readonly audit: AuditLog,
     private readonly log: { info: Function; warn: Function },
-  ) {}
+  ) { }
 
   // ----------------------------- Night Coin Tokens -----------------------------
   async getTokenBalance(): Promise<{ balance: number; symbol: string; mode: string }> {
@@ -311,23 +311,23 @@ export class GameSession {
     const over = this.state === 'OVER' && this.revealsDone;
     const reveals: AuditReveal[] = over
       ? this.roles.map((role, seat) => {
-          const recomputed = this.chain.commit(role, seat, this.gameSeed, this.salts[seat]);
-          return {
-            seat,
-            playerId: this.playerIdBySeat[seat] ?? -1,
-            role,
-            saltHex: toHex(this.salts[seat]),
-            commitmentHex: toHex(this.commitments[seat]),
-            recomputedHex: toHex(recomputed),
-            match: toHex(recomputed) === toHex(this.commitments[seat]),
-          };
-        })
+        const recomputed = this.chain.commit(role, seat, this.gameSeed, this.salts[seat]);
+        return {
+          seat,
+          playerId: this.playerIdBySeat[seat] ?? -1,
+          role,
+          saltHex: toHex(this.salts[seat]),
+          commitmentHex: toHex(this.commitments[seat]),
+          recomputedHex: toHex(recomputed),
+          match: toHex(recomputed) === toHex(this.commitments[seat]),
+        };
+      })
       : [];
     return {
       matchId: this.matchId,
       contractAddress: this.chain.address,
-      network: this.cfg.MN_MODE === 'mock' ? 'Mock (local)' : this.cfg.MN_NETWORK_ID,
-      mode: this.cfg.MN_MODE,
+      network: this.cfg.MN_NETWORK_ID,
+      mode: 'testnet',
       commitmentScheme: this.chain.scheme,
       gameSeedHex: this.state === 'IDLE' ? '' : toHex(this.gameSeed),
       session: this.state,
