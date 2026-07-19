@@ -690,6 +690,7 @@ class Game:
     # create sprites/ objects/ walls/ camera = all sprites
     def new(self):
         # initialize all variables and do all the setup for a new game
+        hooks.stake_tokens(NIGHT_COIN_ENTRY_STAKE)
         self.all_sprites = pg.sprite.LayeredUpdates()
         # self.all_sprites = pg.sprite.Group()
         self.walls = pg.sprite.Group()
@@ -1451,7 +1452,6 @@ class Game:
                 self.mn_deal_applied = True
                 self.player.imposter = (self.player.player_id == self.mn_saboteur_id)
                 hooks.commit(list(self.Players.keys()))
-                hooks.stake_tokens(NIGHT_COIN_ENTRY_STAKE)
 
             # now after receiving data from the server, time to send data to the server
             # update local player object in the list
