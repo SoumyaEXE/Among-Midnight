@@ -459,6 +459,7 @@ class Bot(pg.sprite.Sprite):
         }
         self.state = 'wander'        # wander | task | flee | respond
         self.dir = vec(1, 0).rotate(random.randrange(360))
+        self.path = []
         self.anim_index = 0
         self.last_anim = 0
         self.next_decision = 0
@@ -475,30 +476,20 @@ class Bot(pg.sprite.Sprite):
         if dir == 'x':
             hits = pg.sprite.spritecollide(self, self.game.walls, False)
             if hits:
-            # if hits with object on left or right side
-            # if we hit from right -- x is +ve for right direction
                 if self.vel.x > 0:
-                    self.pos.x = hits[0].rect.left - self.rect.width
-            # if we hit from left -- x is -ve for left direction
-                if self.vel.x < 0:
-                    self.pos.x = hits[0].rect.right
-            # regardless of which direction we hit vx = 0
+                    self.pos.x = min([hit.rect.left for hit in hits]) - self.rect.width
+                elif self.vel.x < 0:
+                    self.pos.x = max([hit.rect.right for hit in hits])
                 self.vel.x = 0
                 self.rect.x = self.pos.x
 
         if dir == 'y':
             hits = pg.sprite.spritecollide(self, self.game.walls, False)
-            # hit = item/object/sprite
-            # hits = hit collide with object/ walls/ spites / sprites group
             if hits:
-            # if hits with object on left or right side
-            # if we hit from right
                 if self.vel.y > 0:
-                    self.pos.y = hits[0].rect.top - self.rect.height
-            # if we hit from left
-                if self.vel.y < 0:
-                    self.pos.y = hits[0].rect.bottom
-            # regardless of which direction we hit vx = 0
+                    self.pos.y = min([hit.rect.top for hit in hits]) - self.rect.height
+                elif self.vel.y < 0:
+                    self.pos.y = max([hit.rect.bottom for hit in hits])
                 self.vel.y = 0
                 self.rect.y = self.pos.y
 
@@ -518,12 +509,31 @@ class Bot(pg.sprite.Sprite):
         if self.state == 'task':
             self.vel = vec(0, 0)
         else:
+            if self.path:
+                target = self.path[0]
+                to_target = target - self.pos
+                if to_target.length() < 15:
+                    self.path.pop(0)
+                    if self.path:
+                        target = self.path[0]
+                        to_target = target - self.pos
+                
+                if to_target.length() > 0:
+                    self.dir = to_target.normalize()
+            
             speed = BOT_RUN_SPEED if self.state in ('flee', 'respond') else BOT_SPEED
-            self.vel = self.dir * speed
+            self.vel = self.dir * speed if self.path else vec(0, 0)
 
         old_pos = vec(self.pos)
         # dt = delta time used for frame independent movements - Delta time (time since last tick)
         self.pos += self.vel * self.game.dt
+        # hard containment backstop (applied BEFORE collisions so we don't warp into walls)
+        off = self.pos - self.home
+        if off.length() > BOT_HARD_LIMIT:
+            self.pos = self.home + off.normalize() * BOT_HARD_LIMIT
+            self.dir = (self.home - self.pos)
+            self.dir = self.dir.normalize() if self.dir.length() > 1 else vec(1, 0)
+
         # 2 collision checks one for each axis x, y
         self.rect.x = self.pos.x    # pos is a vector containing x, y coordinates
         self.collide_with_walls('x')
@@ -531,24 +541,6 @@ class Bot(pg.sprite.Sprite):
         self.collide_with_walls('y')
 
         moved = (self.pos - old_pos).length()
-        # wedged against a wall: turn back roughly toward home (never grind
-        # outward through a gap into space) for a moment
-        if self.state != 'task' and moved < BOT_SPEED * self.game.dt * 0.25:
-            to_home = self.home - self.pos
-            base = to_home.normalize() if to_home.length() > 5 else vec(1, 0).rotate(random.randrange(360))
-            self.dir = base.rotate(random.uniform(-75, 75))
-            self.detour_until = now + random.randint(300, 700)
-
-        # hard containment backstop: clamp the position onto a circle around the
-        # spawn so a bot can NEVER end up outside the ship, no matter how the
-        # wall-sliding worked out this frame.
-        off = self.pos - self.home
-        if off.length() > BOT_HARD_LIMIT:
-            self.pos = self.home + off.normalize() * BOT_HARD_LIMIT
-            self.rect.x = self.pos.x
-            self.rect.y = self.pos.y
-            self.dir = (self.home - self.pos)
-            self.dir = self.dir.normalize() if self.dir.length() > 1 else vec(1, 0)
 
         self.animate(now, moved)
 
@@ -561,6 +553,7 @@ class Bot(pg.sprite.Sprite):
                 return
             self.state = 'wander'
             self.next_decision = 0
+            self.path = []
 
         # assigned responders rush to the sabotage panel and fix it
         if self in getattr(g, 'bot_responders', ()) and g.bot_fix_target is not None:
@@ -569,27 +562,30 @@ class Bot(pg.sprite.Sprite):
                 if self.state != 'task':
                     self.state = 'task'
                     self.fixing_since = now
+                    self.path = []
             else:
                 self.state = 'respond'
                 self.fixing_since = None
-                if now >= self.detour_until and to_target.length() > 1:
-                    self.dir = to_target.normalize()
+                if not self.path or now >= self.detour_until:
+                    self.path = g.nav.find_path(self.pos, g.bot_fix_target)
+                    self.detour_until = now + 2000
             return
         if self.state == 'respond' or self.fixing_since is not None:
             # sabotage got fixed (or we were unassigned) while en route
             self.state = 'wander'
             self.fixing_since = None
             self.next_decision = 0
+            self.path = []
 
         # containment: if the bot has strayed past its leash, walk it straight
-        # back toward its spawn. Spawns are interior points, so this guarantees
-        # bots can never wander out of the ship into space.
+        # back toward its spawn.
         off = self.pos - self.home
         if off.length() > BOT_LEASH:
-            self.state = 'wander'
-            self.dir = (-off).normalize()
-            self.detour_until = 0
-            self.next_decision = now + random.randint(500, 1000)
+            if not self.path or now >= self.detour_until:
+                self.state = 'wander'
+                self.path = g.nav.find_path(self.pos, self.home)
+                self.detour_until = now + 1500
+                self.next_decision = now + random.randint(1500, 3000)
             return
 
         # plain crew behaviour: mill about the local area, pausing at "tasks"
@@ -597,19 +593,16 @@ class Bot(pg.sprite.Sprite):
             roll = random.random()
             if self.state == 'task':
                 self.state = 'wander'
-                self.dir = vec(1, 0).rotate(random.randrange(360))
-                self.next_decision = now + random.randint(900, 2000)
+                self.path = g.nav.find_path(self.pos, g.nav.get_random_walkable_pixel())
+                self.next_decision = now + random.randint(3000, 5000)
             elif roll < 0.16:
                 self.state = 'task'
+                self.path = []
                 self.next_decision = now + random.randint(1200, 3000)
             else:
                 self.state = 'wander'
-                # bias new heading slightly back toward home so bots orbit spawn
-                if off.length() > BOT_LEASH * 0.6:
-                    self.dir = (-off).normalize().rotate(random.uniform(-60, 60))
-                else:
-                    self.dir = vec(1, 0).rotate(random.randrange(360))
-                self.next_decision = now + random.randint(900, 2000)
+                self.path = g.nav.find_path(self.pos, g.nav.get_random_walkable_pixel())
+                self.next_decision = now + random.randint(3000, 5000)
 
     def facing(self):
         if abs(self.dir.x) >= abs(self.dir.y):
