@@ -211,7 +211,7 @@ export class RealChainClient implements ChainClient {
   async init(existingAddress: string): Promise<void> {
     const managed: any = await import(
       // compiled by `npm run compact`; path per spec §5
-      new URL('../contract/src/managed/shadow_ledger/contract/index.cjs', import.meta.url).href
+      new URL('../contract/src/managed/contract/index.js', import.meta.url).href
     );
     this.contractModule = managed;
     const creds = () => {
@@ -250,10 +250,13 @@ export class RealChainClient implements ChainClient {
     // persistentCommit-based helpers; align the call with the managed output.
     // Shape (spec §6.3): persistentCommit([role, seat, gameSeed], salt).
     const pure = this.contractModule?.pureCircuits;
+    if (pure?.pureOpenCommitment) {
+      return pure.pureOpenCommitment(BigInt(role), BigInt(seat), gameSeed, salt);
+    }
     if (pure?.openCommitment) {
       return pure.openCommitment({ gameSeed }, BigInt(role), BigInt(seat), salt);
     }
-    throw new Error('managed bindings missing pureCircuits.openCommitment — recheck compact output');
+    throw new Error('managed bindings missing pureCircuits.pureOpenCommitment — recheck compact output');
   }
 
   private async call(name: string, args: unknown[], creds?: SeatCreds): Promise<TxRef> {

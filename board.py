@@ -2,7 +2,7 @@ import pygame as pg
 import pygame.font
 
 from settings import *
-from settings import *
+from midnight_hooks import hooks
 
 
 # Board surface on screen to draw menus
@@ -62,6 +62,8 @@ class Board:
 
         for drawable in args:
             drawable.draw_on(self.surface)
+        hud_surface = self.draw_night_coin_hud(hooks.token_balance, NIGHT_COLOR_COIN, 24)
+        self.surface.blit(hud_surface, (self.width - hud_surface.get_width() - 20, 20))
         pg.display.update()
 
     # Draw Choose Color/Character Menu
@@ -85,6 +87,8 @@ class Board:
 
         for drawable in args:
             drawable.draw_on(self.surface)
+        hud_surface = self.draw_night_coin_hud(hooks.token_balance, NIGHT_COLOR_COIN, 24)
+        self.surface.blit(hud_surface, (self.width - hud_surface.get_width() - 20, 20))
         pg.display.update()
 
     # Draw Gameover Menu
@@ -213,6 +217,11 @@ class Board:
     def draw_meeting_timer_text(self, left: int, text_color, text_size):
         timer_font = pg.font.Font(FONT, text_size)
         text_surface = timer_font.render("Voting Ends in: {} ".format(left), True, text_color)
+        return text_surface
+
+    def draw_night_coin_hud(self, balance: int, text_color, text_size):
+        timer_font = pg.font.Font(FONT, text_size)
+        text_surface = timer_font.render(f"Night Coin: {balance} {NIGHT_COIN_SYMBOL}", True, text_color)
         return text_surface
 
     @staticmethod

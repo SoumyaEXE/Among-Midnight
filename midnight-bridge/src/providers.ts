@@ -25,7 +25,7 @@ export interface Providers {
   }>;
 }
 
-const MANAGED_DIR = new URL('../contract/src/managed/shadow_ledger', import.meta.url).pathname;
+const MANAGED_DIR = new URL('../contract/src/managed', import.meta.url).pathname;
 
 // VERIFY-AGAINST-DOCS: transcribe from example-bboard's wallet helper.
 // Must return: { walletProvider, midnightProvider, address, balance } built
@@ -33,13 +33,85 @@ const MANAGED_DIR = new URL('../contract/src/managed/shadow_ledger', import.meta
 async function buildWallet(cfg: Config): Promise<{
   walletProvider: any; midnightProvider: any; address: string; balance: bigint;
 }> {
-  const walletSdk: any = await import('@midnight-ntwrk/wallet-sdk');
-  void walletSdk;
-  throw new Error(
-    'testnet wallet wiring is a VERIFY-AGAINST-DOCS task: transcribe the ' +
-    'wallet-from-seed helper from the current midnightntwrk/example-bboard ' +
-    'into buildWallet() in src/providers.ts (wallet-sdk 1.0.0 facade API), ' +
-    'then remove this throw. Until then use MN_MODE=mock.');
+  const { WalletFacade } = await import('@midnight-ntwrk/wallet-sdk');
+  const { HDWallet, Roles } = await import('@midnight-ntwrk/wallet-sdk-hd');
+  const { ShieldedWallet } = await import('@midnight-ntwrk/wallet-sdk-shielded');
+  const { UnshieldedWallet, createKeystore, PublicKey } = await import('@midnight-ntwrk/wallet-sdk-unshielded-wallet');
+  const { DustWallet } = await import('@midnight-ntwrk/wallet-sdk-dust-wallet');
+  const ledger = await import('@midnight-ntwrk/ledger-v8');
+
+  const seed = Buffer.from(cfg.MN_DEPLOYER_SEED, 'hex');
+  const hdResult = HDWallet.fromSeed(seed);
+  if (hdResult.type !== 'seedOk') {
+    throw new Error('Failed to derive HDWallet from seed');
+  }
+
+  const accountKey = hdResult.hdWallet.selectAccount(0);
+  const zswapRole = accountKey.selectRole(Roles.Zswap).deriveKeyAt(0);
+  const dustRole = accountKey.selectRole(Roles.Dust).deriveKeyAt(0);
+  const unshieldedRole = accountKey.selectRole(Roles.NightExternal).deriveKeyAt(0);
+
+  if (zswapRole.type !== 'keyDerived' || dustRole.type !== 'keyDerived' || unshieldedRole.type !== 'keyDerived') {
+    throw new Error('Failed to derive one or more role keys from HDWallet');
+  }
+
+  const shieldedSecretKeys = ledger.ZswapSecretKeys.fromSeed(zswapRole.key);
+  const dustSecretKey = ledger.DustSecretKey.fromSeed(dustRole.key);
+  const keystore = createKeystore(unshieldedRole.key, cfg.MN_NETWORK_ID as any);
+  const publicKey = PublicKey.fromKeyStore(keystore);
+  const dustParams = ledger.LedgerParameters.initialParameters().dust;
+
+  const configuration = {
+    networkId: cfg.MN_NETWORK_ID,
+    indexerClientConnection: {
+      indexerHttpUrl: cfg.MN_INDEXER_URL,
+      indexerWsUrl: cfg.MN_INDEXER_WS_URL,
+    },
+    nodeClientConnection: {
+      nodeHttpUrl: cfg.MN_NODE_URL,
+    },
+    provingServerConnection: {
+      provingServerUrl: cfg.MN_PROOF_SERVER_URL,
+    },
+  } as any;
+
+  const facade = await WalletFacade.init({
+    configuration,
+    shielded: (c: any) => ShieldedWallet(c).startWithSecretKeys(shieldedSecretKeys),
+    unshielded: (c: any) => UnshieldedWallet(c).startWithPublicKey(publicKey),
+    dust: (c: any) => DustWallet(c).startWithSecretKey(dustSecretKey, dustParams),
+  });
+
+  await facade.start(shieldedSecretKeys, dustSecretKey);
+  const state = await facade.waitForSyncedState();
+  let currentShieldedState = state.shielded;
+  facade.shielded.state.subscribe((s: any) => { currentShieldedState = s; });
+
+  const address = publicKey.address;
+  const nativeType = ledger.nativeToken().raw;
+  const balance = BigInt(state.unshielded.balances[nativeType] ?? 0n);
+
+  const walletProvider = {
+    balanceTx: async (tx: any, ttl?: Date) => {
+      const recipe = await facade.balanceUnboundTransaction(
+        tx,
+        { shieldedSecretKeys, dustSecretKey },
+        { ttl: ttl ?? new Date(Date.now() + 3600_000) },
+      );
+      const signedRecipe = await facade.signRecipe(recipe, (data: Uint8Array) => keystore.signData(data));
+      return await facade.finalizeRecipe(signedRecipe);
+    },
+    getCoinPublicKey: () => currentShieldedState.coinPublicKey as any,
+    getEncryptionPublicKey: () => currentShieldedState.encryptionPublicKey as any,
+  };
+
+  const midnightProvider = {
+    submitTx: async (tx: any) => {
+      return await facade.submitTransaction(tx);
+    },
+  };
+
+  return { walletProvider, midnightProvider, address, balance };
 }
 
 export async function buildProviders(

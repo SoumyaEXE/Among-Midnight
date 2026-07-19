@@ -15,6 +15,7 @@ import type { ChainClient } from './contractClient.js';
 import type { BridgeError } from './types.js';
 
 const dealSchema = z.object({ playerIds: z.array(z.number().int().positive()) });
+const tokenSchema = z.object({ amount: z.number().int().positive() });
 const killSchema = z.object({ killerId: z.number().int().positive(), victimId: z.number().int().positive() });
 const voteSchema = z.object({ voterId: z.number().int().positive(), targetId: z.number().int().positive().nullable() });
 const ejectSchema = z.object({ round: z.number().int().min(0), ejectedId: z.number().int().positive().nullable() });
@@ -86,6 +87,49 @@ export function buildApp(
       const body = parse(dealSchema, req.body);
       const result = await session.deal(body.playerIds);
       res.status(201).json(result);
+    } catch (e) {
+      next(e);
+    }
+  });
+
+  // POST /commit — alias route for role & seat commitments check
+  app.post('/commit', async (req, res, next) => {
+    try {
+      const body = parse(dealSchema, req.body);
+      const result = await session.commit(body.playerIds);
+      res.status(200).json(result);
+    } catch (e) {
+      next(e);
+    }
+  });
+
+  // GET /token/balance — Night Coin token balance query
+  app.get('/token/balance', async (_req, res, next) => {
+    try {
+      const result = await session.getTokenBalance();
+      res.status(200).json(result);
+    } catch (e) {
+      next(e);
+    }
+  });
+
+  // POST /token/stake — deduct entry stake for a match
+  app.post('/token/stake', async (req, res, next) => {
+    try {
+      const body = parse(tokenSchema, req.body);
+      const result = await session.stakeTokens(body.amount);
+      res.status(200).json(result);
+    } catch (e) {
+      next(e);
+    }
+  });
+
+  // POST /token/reward — award victory bounty
+  app.post('/token/reward', async (req, res, next) => {
+    try {
+      const body = parse(tokenSchema, req.body);
+      const result = await session.rewardTokens(body.amount);
+      res.status(200).json(result);
     } catch (e) {
       next(e);
     }

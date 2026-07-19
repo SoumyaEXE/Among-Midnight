@@ -18,9 +18,13 @@ function loadDotEnv(): void {
   const file = join(__dirname, '..', '.env');
   if (!existsSync(file)) return;
   for (const line of readFileSync(file, 'utf8').split(/\r?\n/)) {
+    if (line.trimStart().startsWith('#')) continue;
     const m = /^\s*([A-Z0-9_]+)\s*=\s*(.*?)\s*$/.exec(line);
-    if (m && !line.trimStart().startsWith('#') && process.env[m[1]] === undefined) {
-      process.env[m[1]] = m[2];
+    if (m && process.env[m[1]] === undefined) {
+      let val = m[2];
+      const commentIdx = val.indexOf('#');
+      if (commentIdx !== -1) val = val.substring(0, commentIdx);
+      process.env[m[1]] = val.trim();
     }
   }
 }

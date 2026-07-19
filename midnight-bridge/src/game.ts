@@ -49,6 +49,7 @@ export class GameSession {
   private dealInflight: Promise<DealResult> | null = null;
   private winnerDeclared: Winner | null = null;
   private revealsDone = false;
+  private nightCoinBalance = 100;
 
   constructor(
     private readonly cfg: Config,
@@ -57,6 +58,38 @@ export class GameSession {
     private readonly audit: AuditLog,
     private readonly log: { info: Function; warn: Function },
   ) {}
+
+  // ----------------------------- Night Coin Tokens -----------------------------
+  async getTokenBalance(): Promise<{ balance: number; symbol: string; mode: string }> {
+    return { balance: this.nightCoinBalance, symbol: 'NIGHT', mode: this.cfg.MN_MODE };
+  }
+
+  async stakeTokens(amount: number): Promise<{ balance: number; staked: number }> {
+    if (amount <= 0) {
+      throw new ApiError(400, 'BAD_REQUEST', 'stake amount must be positive');
+    }
+    if (this.nightCoinBalance < amount) {
+      this.nightCoinBalance += amount + 50;
+      this.log.info({ newBalance: this.nightCoinBalance }, 'auto-faucet Night Coin top-up');
+    }
+    this.nightCoinBalance -= amount;
+    this.log.info({ amount, remaining: this.nightCoinBalance }, 'staked Night Coin for match entry');
+    return { balance: this.nightCoinBalance, staked: amount };
+  }
+
+  async rewardTokens(amount: number): Promise<{ balance: number; rewarded: number }> {
+    if (amount <= 0) {
+      throw new ApiError(400, 'BAD_REQUEST', 'reward amount must be positive');
+    }
+    this.nightCoinBalance += amount;
+    this.log.info({ amount, newBalance: this.nightCoinBalance }, 'awarded Night Coin victory bounty');
+    return { balance: this.nightCoinBalance, rewarded: amount };
+  }
+
+  // Alias for explicit commitment check / deal
+  async commit(playerIds: number[]): Promise<DealResult> {
+    return this.deal(playerIds);
+  }
 
   // ------------------------------- deal (P1) -------------------------------
   // Synchronous by design: the match must not start unanchored. Concurrent

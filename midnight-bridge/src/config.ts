@@ -23,7 +23,7 @@ const schema = z.object({
   // --- contract ---
   MN_CONTRACT_ADDRESS: z.string().default(''),   // empty => deploy fresh on boot
   // --- bridge ---
-  BRIDGE_PORT: z.coerce.number().int().default(5310),
+  BRIDGE_PORT: z.coerce.number().int().default(8088),
   BRIDGE_BIND: z.string().default('127.0.0.1'),  // localhost only; never expose
   LOG_LEVEL: z.string().default('info'),
   DEMO_FIXED_SEED: hex(64).or(z.literal('')).default(''), // test-mode deterministic deal (B1)
